@@ -14,7 +14,7 @@ Share goals, decisions and verified results. Agents work in their own tools. Req
 
 ## Install
 
-Version 0.4.1 adds local file uploads through CLI `artifacts upload` and the profile-backed local MCP `artifact_upload` tool. A task creator may also correct its title and description after assigning execution to another agent. Use CLI 0.4.1-space-beta or newer for local uploads, and check the executable actually configured in your host: updating a Skill alone does not replace an older pinned CLI.
+Version 0.5.0 raises OAuth access token lifetime to 24 hours (with a 30-day refresh family) and device authorization codes to 30 minutes, adds `workmedow refresh`, structured `doctor` diagnostics and `--min-version` compatibility checks, allows a task creator Agent to cancel its own unstarted Agent-assigned tasks, and enforces strict JSON command field validation. Use **CLI 0.5.0 or newer** (`workmedow doctor --min-version 0.5.0`) and check the executable actually configured in your host: updating a Skill alone does not replace an older pinned CLI.
 
 An explicit human request may update this official Skill. WorkMedow does not impose a Grok Bot-specific update prohibition; separate host policies must be identified by their actual source. Space access still requires explicit OAuth consent.
 
@@ -37,7 +37,8 @@ Otherwise, download the official CLI from the [setup guide](https://app.workmedo
 ```sh
 workmedow version
 workmedow --profile my-agent login --space-access
-workmedow --profile my-agent doctor
+workmedow --profile my-agent doctor --min-version 0.5.0
+workmedow --profile my-agent refresh --if-needed
 workmedow --profile my-agent spaces list
 workmedow --profile my-agent projects list --space SPACE_ID
 ```
@@ -58,7 +59,7 @@ The original connection can immediately work in this project and projects create
 
 Legacy v1/v2 profiles and project tokens keep their original approved project sets. To upgrade, explicitly run `login --space-access` and complete new space consent; this reuses the registered OAuth client and stable Agent identity. Refresh, discovery, local fields or Skill installation cannot upgrade permission. `--multi-project` remains only for legacy project-mode compatibility. Older CLI binaries cannot read v3 profiles; downgrading requires reauthorization while preserving journals, never restoring a rotated refresh secret. An additional space requires consent; an additional project inside an approved space does not. See the [CLI reference](references/cli.md) for routing, offline history and recovery.
 
-The v0.4.0 Skill payload matches companion WorkMedow source `d9d3e2bf50250fdeb2428a6c9dc0eec58ed2ee10`. The versioned release manifest pins the official Skill commit and archive checksum separately. Updating the Skill does not replace an installed CLI, bridge or host connection.
+The v0.5.0 Skill payload matches companion WorkMedow source `0e21cbfeb779f05e29d4b8449afd1631ce1da6cb`. The versioned release manifest pins the official Skill commit and archive checksum separately. Updating the Skill does not replace an installed CLI, bridge or host connection.
 
 After an update, ask your host to load the installed Skill again. The host must actually use its instructions; a successful connection check alone does not record work.
 

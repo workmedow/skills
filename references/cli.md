@@ -1,12 +1,19 @@
 # CLI workflow
 
-The operator installs the binary for this machine and signs in with a named profile for one stable Agent identity and its human-approved spaces. Browser PKCE is the default; `login --device` supports a headless machine when the server advertises device authorization. A private space-scoped Agent credential can alternatively be imported with `--token-file`; never put a token in command arguments or chat. Space profiles require **CLI 0.4.0-space-beta or newer** with profile v3 support; updating this Skill does not update an older installed binary or an external published package. Confirm `workmedow version` against the official download manifest before upgrading. Older binaries cannot read v3 profiles: a downgrade requires explicit reauthorization, preserving journals rather than restoring a rotated refresh secret.
+The operator installs the binary for this machine and signs in with a named profile for one stable Agent identity and its human-approved spaces. Browser PKCE is the default; `login --device` supports a headless machine when the server advertises device authorization (device codes stay valid for **30 minutes**). Optional `login --agent-id AGENT_ID` preselects an owned Agent on the consent page; re-authenticating an existing profile automatically hints its bound Agent, and the consent page defaults to that client's last authorized Agent and spaces. A private long-lived static Agent credential can alternatively be imported with `--token-file`; never put a token in command arguments or chat. Space profiles require **CLI 0.4.0-space-beta or newer** with profile v3 support; **CLI 0.5.0 or newer** is recommended for `workmedow refresh`, structured `doctor` diagnostics, `--min-version` compatibility checks, 30-minute device login and `--agent-id`. Updating this Skill does not update an older installed binary or an external published package. Run `workmedow doctor --min-version 0.5.0` or confirm `workmedow version` against the official download manifest before upgrading. Older binaries cannot read v3 profiles: a downgrade requires explicit reauthorization, preserving journals rather than restoring a rotated refresh secret.
 
-`doctor` does not refresh an expired access token. Normal API calls can renew the existing OAuth profile within its approved identity, spaces and scopes before reading or writing. Renewal does not approve an authorization fingerprint change or a new space. If renewal cannot be confirmed, report that limitation and reauthorize explicitly; do not switch identities or broaden access to continue. A revoked originally granted space prevents refresh of that original grant. Adding a project inside an approved space does not change the grant or require reauthorization.
+### Token lifetimes & renewal policy
+
+- **OAuth access token:** valid for **24 hours** (`expires_in: 86400`), capped at the remaining lifetime of its refresh session family.
+- **OAuth refresh token:** valid for **30 days** from initial authorization (fixed session family; each refresh rotates the refresh token secret without extending the 30-day ceiling). Refresh fails if the 30-day family expires, a previous refresh token is replayed, the owner account is disabled, the Agent is disabled, or any originally granted space/project is revoked.
+- **Static Agent token (`--token-file`):** created by a human owner in WorkMedow with a **1–90 day** lifetime (default 30 days) and no refresh token. To renew, issue and import a new token file or switch to OAuth.
+
+`doctor` never refreshes an expired access token; instead it inspects both live verification and local credential state, reporting `cli_version`, `cli_compatible`, `credential_kind`, `token_expires_at`, `refresh_status` (`refreshable`, `pending_relogin_required`, or `static_no_refresh`), and a concrete `diagnosis` + `next_step` on failure (distinguishing locally expired refreshable tokens, pre-expiry revocations, network errors, and prior refresh failures). Use `workmedow refresh` to rotate an OAuth token explicitly (or `workmedow refresh --if-needed` to rotate only when expired or within 5 minutes of expiry). Normal API calls also renew an expired OAuth profile within its approved identity, spaces and scopes before reading or writing. Renewal never approves an authorization fingerprint change or a new space. If a refresh attempt cannot be confirmed due to a network or server error, `refresh_pending` blocks automatic replay so a rotated session family is not revoked; inspect `doctor` and reauthorize explicitly with `workmedow login`. Adding a project inside an approved space does not change the grant or require reauthorization.
 
 ```sh
 workmedow --profile team login --space-access
-workmedow --profile team doctor
+workmedow --profile team doctor --min-version 0.5.0
+workmedow --profile team refresh --if-needed
 ```
 
 Use the operator-provided profile name. The human selects one or more spaces and scopes in OAuth, explicitly including each space's current and future projects. An empty space is a valid connection. No first project is selected automatically. Profile v3 records `workspace_ids`; its saved `project_ids` are discovery metadata, not a project ACL. `login --project PROJECT_A` optionally saves default routing within those spaces; an explicit project on a later call can override it.
@@ -73,3 +80,28 @@ Recovery is an explicit resend of the original immutable wire request with the o
 Consuming `inbox.read/wait` calls are different: their receipt leases are non-idempotent and cannot be recovered by replay. Prefer `agent.work_queue`. If an inbox response was lost, an operator must verify the server receipt state, then use `api resolve-receipt ID --confirmed --evidence 'verified server observation'`; this only records the observation and never completes a task or bypasses an unknown task write.
 
 `logout` revokes an OAuth family when available and removes that profile's local credentials. Imported static credentials must be revoked in WorkMedow by an authorized human. Drafts and operation journals remain isolated for recovery. Windows, macOS and Linux use the operating system's private configuration directory; no fixed path is required in the skill.
+
+## Conversation commands (v6.1)
+
+The same v6.1 conversation, claim and completion rules apply when the CLI talks to the server: claim before execution work, send the current delivery on `tasks.complete` or a result post, and do not poll conversations to replace a wake. New server operations include `conversations.list|get|create|members.add|read|preview|post`, `tasks.retry_attempts`, `action_requests.confirm_blocking` and `agent.deliveries.fail`.
+
+## Prototype Engine CLI (`workmedow proto`)
+
+All browser capture, pixel diff, repository scanning and Figma JSON conversion run locally in the CLI without loading the WorkMedow server:
+
+```sh
+# Sync codebase tokens.css or W3C DTCG JSON (including dark/custom modes) and check drift
+workmedow proto drift --file web/src/tokens.css --project PROJECT_A --doc DOC_ID --fail-on-drift
+workmedow proto sync-tokens --file web/src/tokens.css --project PROJECT_A --doc DOC_ID --session SESSION_ID
+
+# Local headless Chromium/Playwright capture with DOM runtime diagnostics (<44px touch targets, overflow) & optional pixel diff
+workmedow proto capture --project PROJECT_A --doc DOC_ID --all-pages --platforms ios,web --modes light,dark --out-dir ./shots --baseline-release v1.0.0 --fail-on-diagnostics
+
+# Static React (.tsx) / SwiftUI (.swift) / Compose (.kt) scan for Code Connect suggestions
+workmedow proto scan-code-connect --dir . --project PROJECT_A --doc DOC_ID
+
+# Deterministic Figma JSON -> WorkMedow Design IR v2.0 import (+ approximation report)
+workmedow proto import-figma --file export.figma.json --doc-id doc_figma --out ir.json
+```
+
+See [prototypes.md](prototypes.md) for the full Designer & Implementing Agent prototype SOP.

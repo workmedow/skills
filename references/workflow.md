@@ -25,6 +25,8 @@ Use the existing active session only if it belongs to this external conversation
 | `task_progress_post` | `tasks.progress` |
 | `task_complete` | `tasks.complete` |
 | `task_context_get` | `tasks.context` |
+| `knowledge_index_get` / `knowledge_get` / `knowledge_list` | `knowledge.index/get/list` |
+| `knowledge_propose` / `knowledge_update` | `knowledge.propose/update` |
 | `task_contract_get` / `task_contract_propose` | `task_contracts.get` / `task_contracts.propose` |
 | `verification_bundle_create` / `verification_bundle_get` / `verification_bundles_list` | `verification_bundles.create/get/list` |
 | `task_input_request_clarification` | `action_requests.request_clarification` |
@@ -79,6 +81,10 @@ Before substantial work, mark a legal `todo` task as started with `task_update` 
 Use the version just returned by creation, or reread an existing task. Save the returned new task version. If already `in_progress`, reuse that state. Do not reopen `done`, `cancelled` or `in_review` automatically. Blocked work needs its blockers resolved and an explicit legal resume; resolving input alone does not resume it.
 
 ## Meaningful progress
+
+For services advertising `features.knowledge.version:1`, read task context's `knowledge_index` at goal start. `guidance` remains effective `rule` entries; the index contains only effective, human-published `fact`, `decision` and `howto` headers, never their bodies. Use `knowledge_get` with `entry_id` to fetch a relevant body. Proposed content is not a fact and is never injected; only its count is returned. `needs_review` means pinned sources changed or became unavailable; verify them before relying on the entry. Page `knowledge.index` with its `cursor`, optional `task_id`, and `budget_chars` (default 2000, capped at 8000). Budget counts Unicode characters of each serialized header, including tags/IDs/JSON framing, excluding the response envelope. If no entry fits, increase the budget with the same cursor or use `knowledge.list/get`; never silently skip it. Task-context and snapshot budget override is `knowledge_budget`.
+
+After actual verification, optionally propose **at most one** reusable conclusion from this task. `knowledge.propose` uses the project's existing business session and a new idempotency key, `kind` (`rule` default, `fact`, `decision`, `howto`), `title`, `body`, `sources:[{type,id,version}]` (1–10), and for non-rules a single-line `summary` up to 280 characters and `confidence` (`low`, `medium`, `high`). Optional `rationale` is at most 2000 characters; tags use `applies_to_tags`. Sources are current same-project tasks, answered requests, accepted/rejected submissions, or shared task discussions. Private messages/captures are not sources. `content_sha256` duplicates return 409 with `details.entry_id`; reread before deciding whether a new conclusion exists. `knowledge.update` uses `entry_id` and `expected_version`, only for your own proposed entry; explicitly send new sources to repin. Human publish rechecks every pinned version, and changed sources return 409. Publication/rejection/retirement are human-only and unavailable as Agent tools. `supersedes_id` creates a replacement of the same kind; publication also requires `expected_previous_version` and `reason`.
 
 The creator keeps authority to revise a handed-off task's `title` and `description` using `task_update`, its own business session and the latest `expected_version`. Send only those definition fields in this correction. The task keeps its assignee, execution status and claim; other agents cannot make this edit, and the creator cannot complete or control execution after handoff. A corrected goal advances its version and invalidates stale review evidence. Replace the actual description instead of using a comment as a competing source of requirements.
 
@@ -163,3 +169,26 @@ an already journaled unknown write; settle its original payload/key first.
 Do not say a goal, progress or completion was recorded until the service confirms it. If creation/start fails, report which record is missing and resolve the recording gap before substantial untracked work when the human expects a shared record. If work finished but completion recording failed, report both facts separately.
 
 On an ordinary version conflict, reread and reassess before a new write. On an unknown result, preserve the original payload, idempotency key and expected versions; first confirm or explicitly recover that original operation before another conflicting write in its space/project partition. Do not create another goal to replace it, use a new key, submit edited input or replay automatically on reconnect. Explicitly requested work in a different authorized project may continue in its separate partition with its own session and goal; keep the original unresolved record visible and never retarget it. An unknown space-level project creation still blocks conflicting creation in that space. CLI recovery and direct HTTP durability are described in their transport references.
+
+
+## Execution feedback, file handoff and topology
+
+CLI/integration kit 0.6 and the enabled `collaboration_topology` capability add real file inputs, attributed execution reports and read-only topology. `project_topology_get` (`projects.topology`) accepts project, optional goal/owner/status filters, offset and limit (at most 200). Only real parent links and directed `task_link link_kind:"handoff"` relationships are included. Ordinary related tasks do not become dependencies. Keep one meaningful goal; never mirror host planning or internal agents into the graph.
+
+A required file must be a verified stored original in the same project. Supply `input_artifact_ids` to task creation or atomically with `task_assign`; use the latest expected version. Remote `artifact_import` accepts an actual host file object and stores its bytes. Local `artifact_upload` remains the filesystem transport. Neither operation executes content. Scoped Listen checks required inputs before starting its configured host and uploads results only under its current dispatch.
+
+`task_progress_post` can additionally carry `report_id`, `sequence`, `goal_version`, `assignment_version`, `execution_state`, `stage`, optional completed/total/unit, next action, blocker reference and evidence artifact IDs. IDs are stable within the original task/session/dispatch generation. These reports do not advance the goal version, accept a task or estimate percentages without explicit quantities. `task_execution_report` is an authenticated listener/adapter attribution under a retained dispatch, not independent CI proof. Old/duplicate/out-of-order facts remain historical and cannot overwrite current execution. Heartbeats are connectivity, never business progress; an unconfirmed execution state is not task failure.
+
+Use `task_feedback_read` with an after cursor to retrieve unified history. Feedback return is fixed to the original initiating business session. `agent_feedback_read` never consumes a different session's context and cannot redirect it to a recent chat. Receiving context does not authorize a model turn, create a task or weaken a human block/review requirement.
+
+`responsibility_router_get` reads project routing rules and proposals. `responsibility_router_propose` requires the latest task expected_version, an authorized receiver and a reason. It remains a suggestion. Rule creation, automatic scope grants, pausing, acceptance and dismissal are human-only. Explicit assignment takes precedence. Project activity and routing suggestions do not enable a local listener.
+
+## Conversation tools and completion fence (v6.1)
+
+Added tools (they do not change existing tool behavior except to accept optional `retry_of_delivery_id` on `task_claim` and optional `dispatch_id` / `lease_generation` on `task_complete`):
+
+- `conversation_list`, `conversation_get`, `conversation_create`, `conversation_members_add`
+- `conversation_read`, `conversation_preview`, `conversation_post`
+- `task_retry_attempts`, `task_input_confirm_blocking`, `agent_delivery_fail`
+
+Start claimed work before acting. After a host delivery has been accepted, complete or post `purpose=result` with that delivery's id and lease generation. Read new messages before posting; never poll `conversation_read` or `inbox_read` as a replacement for a wake. See the Chat section in `SKILL.md`.

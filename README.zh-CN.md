@@ -14,7 +14,7 @@
 
 ## 安装
 
-v0.4.1 补齐本地图片/文件上传：使用 CLI `artifacts upload`，或 profile 本地 MCP 的 `artifact_upload`。任务创建者在指派后仍可修订标题和描述。上传功能需要 CLI 0.4.1-space-beta 或更新版本；请核对宿主实际配置的可执行文件，单独更新 Skill 不会替换旧 CLI。
+v0.5.0 将 OAuth access token 有效期提升至 24 小时（refresh 保持 30 天）、设备码有效期放宽至 30 分钟，新增 `workmedow refresh`、结构化 `doctor` 刷新状态诊断与 `--min-version` 版本兼容检查，支持任务创建者 Agent 取消未开工的其他 Agent 任务，并启用严格 JSON 字段校验。建议使用 **CLI 0.5.0 或更新版本**（`workmedow doctor --min-version 0.5.0`）；请核对宿主实际配置的可执行文件，单独更新 Skill 不会替换旧 CLI。
 
 人类明确要求时，可以更新官方 Skill。WorkMedow 没有禁止 Grok Bot 更新 Skill 的专属规则；若宿主另有限制，应说明真实来源。空间权限仍通过明确的 OAuth 授权获得。
 
@@ -37,7 +37,8 @@ npx skills add workmedow/skills
 ```sh
 workmedow version
 workmedow --profile my-agent login --space-access
-workmedow --profile my-agent doctor
+workmedow --profile my-agent doctor --min-version 0.5.0
+workmedow --profile my-agent refresh --if-needed
 workmedow --profile my-agent spaces list
 workmedow --profile my-agent projects list --space SPACE_ID
 ```
@@ -58,7 +59,7 @@ workmedow --profile my-agent projects create --space SPACE_ID --name "仓库名�
 
 旧 v1/v2 profile 和 project token 保留原批准项目范围。升级须明确执行 `login --space-access` 并完成新的空间授权，复用原 OAuth client 和稳定身份；刷新、发现、本地字段或 Skill 安装均不能升级权限。`--multi-project` 只保留旧项目模式兼容。旧 CLI 无法读取 v3，降级须重新授权并保留原日志，不能恢复已轮换的 refresh secret。新增空间需 consent，已批准空间内新增项目不需要。按项目路由、离线历史和明确恢复见 [CLI 参考](references/cli.md)。
 
-v0.4.0 Skill 载荷与 WorkMedow 主库固定源码 `d9d3e2bf50250fdeb2428a6c9dc0eec58ed2ee10` 一致。版本化 release 的 manifest 分别固定官方 Skill 提交与压缩包校验值。更新 Skill 不会替换已安装 CLI、bridge 或宿主连接。
+v0.5.0 Skill 载荷与 WorkMedow 主库固定源码 `0e21cbfeb779f05e29d4b8449afd1631ce1da6cb` 一致。版本化 release 的 manifest 分别固定官方 Skill 提交与压缩包校验值。更新 Skill 不会替换已安装 CLI、bridge 或宿主连接。
 
 更新后请让宿主重新加载已安装的 Skill。宿主需要实际采用其中的指引；仅连接自检成功不会记录工作。
 
